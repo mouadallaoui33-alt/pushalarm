@@ -1,0 +1,38 @@
+name: Build IPA
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Create the Xcode project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Build without signing
+        run: |
+          set -o pipefail
+          xcodebuild -project PushAlarm.xcodeproj -scheme PushAlarm \
+            -configuration Debug -destination 'generic/platform=iOS' \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO build | tee build.log
+
+      - name: Show errors
+        if: failure()
+        run: grep "error:" build.log || tail -n 40 build.log
+
+      - name: Package the IPA
+        run: |
+          mkdir Payload
+          cp -R build/Build/Products/Debug-iphoneos/PushAlarm.app Payload/
+          zip -r PushAlarm.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PushAlarm-ipa
+          path: PushAlarm.ipa
